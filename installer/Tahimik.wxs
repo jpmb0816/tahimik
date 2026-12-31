@@ -1,0 +1,342 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+ <Product Id="$(var.ProductId)" Name="$(var.Title)" Language="1033"
+          Version="$(var.Version)" Manufacturer="Tahimik" UpgradeCode="$(var.UpgradeCode)">
+  <Package InstallerVersion="500" Compressed="yes" Platform="x64"/>
+  <Property Id="ALLUSERS" Value="2"/>
+  <Property Id="MSIINSTALLPERUSER" Value="1" Secure="yes"/>
+  <Property Id="InstallChoice" Value="personal"/>
+  <MajorUpgrade Schedule="afterInstallInitialize" MigrateFeatures="no" AllowSameVersionUpgrades="$(var.ReplacePreview)" DowngradeErrorMessage="A newer version of [ProductName] is already on this PC. Setup will close without changing it."/>
+  <MediaTemplate EmbedCab="yes" CompressionLevel="mszip"/>
+  <Icon Id="Tahimik.ico" SourceFile="$(var.Icon)"/>
+  <Property Id="ARPPRODUCTICON" Value="Tahimik.ico"/>
+  <Property Id="PURGEDATA" Secure="yes"/>
+  <Property Id="AUTOSTART" Secure="yes"/>
+  <Property Id="DESKTOPSHORTCUT" Secure="yes"/>
+  <Property Id="PREVIOUSDESKTOP">
+   <RegistrySearch Id="DesktopSearch" Root="HKCU" Key="Software\$(var.Title)\Setup" Name="Desktop" Type="raw" Win64="yes"/>
+  </Property>
+  <Property Id="MACHINEDESKTOP">
+   <RegistrySearch Id="MachineDesktopSearch" Root="HKLM" Key="Software\$(var.Title)\Setup" Name="Desktop" Type="raw" Win64="yes"/>
+  </Property>
+  <SetProperty Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="first">((PREVIOUSDESKTOP AND MSIINSTALLPERUSER) OR (MACHINEDESKTOP AND NOT MSIINSTALLPERUSER)) AND NOT DESKTOPSHORTCUT</SetProperty>
+  <Property Id="PREVIOUSSTART">
+   <RegistrySearch Id="StartupSearch" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="$(var.Title)" Type="raw" Win64="yes"/>
+  </Property>
+  <Property Id="MACHINESTART">
+   <RegistrySearch Id="MachineStartSearch" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="$(var.Title)" Type="raw" Win64="yes"/>
+  </Property>
+  <SetProperty Id="AUTOSTART" Value="1" After="AppSearch" Sequence="first">((PREVIOUSSTART AND MSIINSTALLPERUSER) OR (MACHINESTART AND NOT MSIINSTALLPERUSER)) AND NOT AUTOSTART</SetProperty>
+  <Property Id="EXISTINGPERSONAL">
+   <RegistrySearch Id="PersonalSearch" Root="HKCU" Key="Software\$(var.Title)\Setup" Name="Version" Type="raw" Win64="yes"/>
+  </Property>
+  <Property Id="EXISTINGMACHINE">
+   <RegistrySearch Id="MachineSearch" Root="HKLM" Key="Software\$(var.Title)\Setup" Name="Version" Type="raw" Win64="yes"/>
+  </Property>
+  <Property Id="ARPCOMMENTS" Value="Noise cancelling microphone for loud rooms"/>
+  <Property Id="LaunchNow" Value="1"/>
+  <Property Id="SetupMode" Value="install"/>
+  <Property Id="MaintainChoice" Value="repair"/>
+  <CustomAction Id="LaunchTahimik" FileKey="AppExe" ExeCommand="" Execute="immediate" Return="asyncNoWait" Impersonate="yes"/>
+  <!-- Windows clears ALLUSERS for a personal setup. Restoring it here would hide
+       an existing personal copy from the upgrade search.
+       The wizard runs before costing, so every page can go back and the
+       chosen scope and options apply when Windows Installer plans the setup. -->
+  <!-- Close the tray app before Windows checks for files in use. This avoids the
+       "close and restart" prompt. The app saves settings as they change. -->
+  <util:CloseApplication Id="CloseTahimik" Target="$(var.CloseTarget)" CloseMessage="no" EndSessionMessage="yes" Timeout="5" RebootPrompt="no"/>
+  <!-- The app has its own startup switch, so its entry may not belong to a component. -->
+  <SetProperty Id="ForgetStartup" Value="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;$(var.Title)&quot; /f" Before="ForgetStartup" Sequence="execute"/>
+  <CustomAction Id="ForgetStartup" BinaryKey="WixCA" DllEntry="WixSilentExec64" Execute="deferred" Impersonate="yes" Return="ignore"/>
+  <!-- Offers to remove VB-CABLE through its own remover. Silent uninstalls leave the driver alone. -->
+  <CustomAction Id="OfferDriverRemoval" FileKey="AppExe" ExeCommand="--remove-driver" Execute="immediate" Return="ignore" Impersonate="yes"/>
+  <InstallExecuteSequence>
+   <Custom Action="OfferDriverRemoval" Before="InstallInitialize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 2</Custom>
+   <Custom Action="ForgetStartup" After="RemoveRegistryValues">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+   <Custom Action="WixCloseApplications" Before="InstallValidate"/>
+  </InstallExecuteSequence>
+  <InstallUISequence>
+   <AppSearch Sequence="5"/>
+   <Show Dialog="WelcomePage" Before="FindRelatedProducts">NOT Installed AND NOT PATCH AND NOT REMOVE AND NOT RESUME AND NOT Preselected</Show>
+   <Show Dialog="MaintainPage" Before="ProgressDlg">Installed AND NOT RESUME AND NOT Preselected AND NOT PATCH</Show>
+   <Show Dialog="ProgressDlg" Before="ExecuteAction"/>
+   <Show Dialog="FinishPage" OnExit="success"/>
+   <Show Dialog="CancelledPage" OnExit="cancel"/>
+   <Show Dialog="FailedPage" OnExit="error"/>
+  </InstallUISequence>
+  <AdminUISequence>
+   <Show Dialog="FinishPage" OnExit="success"/>
+   <Show Dialog="CancelledPage" OnExit="cancel"/>
+   <Show Dialog="FailedPage" OnExit="error"/>
+  </AdminUISequence>
+  <SetProperty Id="PurgeFolder" Value="[LocalAppDataFolder]$(var.Title)\" Before="RemoveFiles" Sequence="execute">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGEDATA="1"</SetProperty>
+  <Directory Id="TARGETDIR" Name="SourceDir">
+   <Directory Id="ProgramFiles64Folder">
+     <Directory Id="INSTALLDIR" Name="$(var.Title)"/>
+   </Directory>
+   <Directory Id="ProgramMenuFolder">
+    <Component Id="StartMenu" Guid="$(var.ShortcutId)" Win64="yes">
+     <Shortcut Id="StartLink" Name="$(var.Title)" Target="[INSTALLDIR]Tahimik.exe" WorkingDirectory="INSTALLDIR" Icon="Tahimik.ico"/>
+     <RemoveFile Id="SettingsFile" Property="PurgeFolder" Name="settings.json" On="uninstall"/>
+     <RemoveFile Id="SettingsTemp" Property="PurgeFolder" Name="settings.json.tmp" On="uninstall"/>
+     <RemoveFile Id="Voice" Property="PurgeFolder" Name="voice.wav" On="uninstall"/>
+     <RemoveFile Id="VoiceTemp" Property="PurgeFolder" Name="voice.wav.tmp" On="uninstall"/>
+     <RemoveFile Id="LogFile" Property="PurgeFolder" Name="log.txt" On="uninstall"/>
+     <RemoveFolder Id="EmptyData" Property="PurgeFolder" On="uninstall"/>
+     <RegistryValue Root="HKMU" Key="Software\$(var.Title)\Setup" Name="Version" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+    </Component>
+   </Directory>
+   <Directory Id="DesktopFolder">
+    <Component Id="DesktopEntry" Guid="*" Win64="yes">
+     <Shortcut Id="DesktopLink" Name="$(var.Title)" Target="[INSTALLDIR]Tahimik.exe" WorkingDirectory="INSTALLDIR" Icon="Tahimik.ico"/>
+     <RegistryValue Root="HKMU" Key="Software\$(var.Title)\Setup" Name="Desktop" Type="integer" Value="1" KeyPath="yes"/>
+    </Component>
+   </Directory>
+   <Component Id="StartupEntry" Guid="*" Win64="yes">
+    <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="$(var.Title)" Type="string" Value="&quot;[INSTALLDIR]Tahimik.exe&quot; --tray" KeyPath="yes"/>
+   </Component>
+  </Directory>
+  <Feature Id="Main" Title="$(var.Title)" Level="1" Absent="disallow">
+   <ComponentRef Id="StartMenu"/>
+   <ComponentGroupRef Id="Payload"/>
+  </Feature>
+  <Feature Id="SignIn" Title="Start at sign-in" Level="2" Display="hidden">
+   <Condition Level="1">AUTOSTART="1"</Condition>
+   <ComponentRef Id="StartupEntry"/>
+  </Feature>
+  <Feature Id="DesktopLinkFeature" Title="Desktop shortcut" Level="2" Display="hidden">
+   <Condition Level="1">DESKTOPSHORTCUT="1"</Condition>
+   <ComponentRef Id="DesktopEntry"/>
+  </Feature>
+  <UI Id="TahimikWizard">
+   <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9"/>
+   <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="14"/>
+   <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes"/>
+   <TextStyle Id="Setup_Bold" FaceName="Segoe UI" Size="9" Bold="yes"/>
+   <TextStyle Id="Setup_Big" FaceName="Segoe UI Semibold" Size="15"/>
+   <Property Id="DefaultUIFont" Value="WixUI_Font_Normal"/>
+   <Property Id="WixUI_Mode" Value="InstallDir"/>
+   <DialogRef Id="ProgressDlg"/>
+   <DialogRef Id="CancelDlg"/>
+   <DialogRef Id="ErrorDlg"/>
+   <DialogRef Id="FilesInUse"/>
+   <DialogRef Id="MsiRMFilesInUse"/>
+   <Dialog Id="WelcomePage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Next" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Next" Default="yes">
+     <Publish Property="InstallChoice" Value="everyone">EXISTINGMACHINE AND NOT EXISTINGPERSONAL</Publish>
+     <Publish Property="AUTOSTART" Value="1">MACHINESTART AND NOT EXISTINGPERSONAL</Publish>
+     <Publish Property="DESKTOPSHORTCUT" Value="1">MACHINEDESKTOP AND NOT EXISTINGPERSONAL</Publish>
+     <Publish Event="NewDialog" Value="OptionsPage">((EXISTINGPERSONAL AND NOT EXISTINGMACHINE) OR (EXISTINGMACHINE AND NOT EXISTINGPERSONAL))</Publish>
+     <Publish Event="NewDialog" Value="ScopePage">NOT ((EXISTINGPERSONAL AND NOT EXISTINGMACHINE) OR (EXISTINGMACHINE AND NOT EXISTINGPERSONAL))</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="TitleNew" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}Welcome to [ProductName]"><Condition Action="hide">NOT (NOT EXISTINGPERSONAL AND NOT EXISTINGMACHINE)</Condition><Condition Action="show">NOT EXISTINGPERSONAL AND NOT EXISTINGMACHINE</Condition></Control>
+    <Control Id="TitleOld" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}Update [ProductName]"><Condition Action="hide">NOT (EXISTINGPERSONAL OR EXISTINGMACHINE)</Condition><Condition Action="show">EXISTINGPERSONAL OR EXISTINGMACHINE</Condition></Control>
+    <Control Id="BodyNew" Type="Text" X="138" Y="68" Width="214" Height="60" NoPrefix="yes" Text="Removes loud music and background noise from your microphone in Discord, Zoom, games and other apps."><Condition Action="hide">NOT (NOT EXISTINGPERSONAL AND NOT EXISTINGMACHINE)</Condition><Condition Action="show">NOT EXISTINGPERSONAL AND NOT EXISTINGMACHINE</Condition></Control>
+    <Control Id="BodyOld" Type="Text" X="138" Y="68" Width="214" Height="60" NoPrefix="yes" Text="[ProductName] is already on this PC. Setup will replace it with version [ProductVersion] and keep your settings and voice sample."><Condition Action="hide">NOT (EXISTINGPERSONAL OR EXISTINGMACHINE)</Condition><Condition Action="show">EXISTINGPERSONAL OR EXISTINGMACHINE</Condition></Control>
+    <Control Id="Hint" Type="Text" X="138" Y="204" Width="214" Height="20" NoPrefix="yes" Text="Version [ProductVersion]. Select Next to continue."/>
+    <Control Id="Art" Type="Bitmap" X="0" Y="0" Width="123" Height="234" TabSkip="yes" Text="WixUI_Bmp_Dialog"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="ScopePage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="MeText" Type="Text" X="38" Y="81" Width="308" Height="26" NoPrefix="yes" Text="Installs for your Windows account. No administrator approval needed."/>
+    <Control Id="AllText" Type="Text" X="38" Y="133" Width="308" Height="26" NoPrefix="yes" Text="Installs for every account. Needs administrator approval."/>
+    <Control Id="Choice" Type="RadioButtonGroup" X="24" Y="62" Width="322" Height="90" Property="InstallChoice">
+     <RadioButtonGroup Property="InstallChoice">
+      <RadioButton Value="personal" X="0" Y="0" Width="320" Height="18" Text="Only &amp;me (recommended)"/>
+      <RadioButton Value="everyone" X="0" Y="52" Width="320" Height="18" Text="&amp;Everyone on this PC"/>
+     </RadioButtonGroup>
+    </Control>
+    <Control Id="Next" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Next" Default="yes">
+     <Publish Event="NewDialog" Value="OptionsPage">1</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="Back" Type="PushButton" X="164" Y="243" Width="60" Height="18" Text="&amp;Back">
+     <Publish Event="NewDialog" Value="WelcomePage">1</Publish>
+    </Control>
+    <Control Id="Note" Type="Text" X="24" Y="184" Width="322" Height="30" NoPrefix="yes" Text="Each Windows account always has its own settings and voice sample."/>
+    <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+    <Control Id="Heading" Type="Text" X="18" Y="7" Width="290" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Who will use [ProductName]?"/>
+    <Control Id="Subheading" Type="Text" X="18" Y="23" Width="295" Height="16" Transparent="yes" NoPrefix="yes" Text="To change this later, uninstall and run Setup again."/>
+    <Control Id="HeadLine" Type="Line" X="0" Y="44" Width="370" Height="1"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="OptionsPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Desktop" Type="CheckBox" X="24" Y="62" Width="320" Height="17" Property="DESKTOPSHORTCUT" CheckBoxValue="1" Text="Add a &amp;desktop shortcut"/>
+    <Control Id="Start" Type="CheckBox" X="24" Y="86" Width="320" Height="17" Property="AUTOSTART" CheckBoxValue="1" Text="&amp;Start Tahimik when I sign in to Windows"/>
+    <Control Id="Next" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Next" Default="yes">
+     <Publish Event="NewDialog" Value="ReadyPage">1</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="Back" Type="PushButton" X="164" Y="243" Width="60" Height="18" Text="&amp;Back">
+     <Publish Event="NewDialog" Value="WelcomePage">((EXISTINGPERSONAL AND NOT EXISTINGMACHINE) OR (EXISTINGMACHINE AND NOT EXISTINGPERSONAL))</Publish>
+     <Publish Event="NewDialog" Value="ScopePage">NOT ((EXISTINGPERSONAL AND NOT EXISTINGMACHINE) OR (EXISTINGMACHINE AND NOT EXISTINGPERSONAL))</Publish>
+    </Control>
+    <Control Id="StartText" Type="Text" X="38" Y="104" Width="308" Height="28" NoPrefix="yes" Text="Recommended. It runs quietly in the system tray, with your microphone already cleaned."/>
+    <Control Id="FolderTitle" Type="Text" X="24" Y="150" Width="322" Height="14" NoPrefix="yes" Text="{\Setup_Bold}Install location"/>
+    <Control Id="FolderMe" Type="Text" X="24" Y="166" Width="322" Height="28" NoPrefix="yes" Text="[LocalAppDataFolder]Programs\$(var.Title)"><Condition Action="hide">NOT (InstallChoice="personal")</Condition><Condition Action="show">InstallChoice="personal"</Condition></Control>
+    <Control Id="FolderAll" Type="Text" X="24" Y="166" Width="322" Height="28" NoPrefix="yes" Text="[%ProgramW6432]\$(var.Title)"><Condition Action="hide">NOT (InstallChoice="everyone")</Condition><Condition Action="show">InstallChoice="everyone"</Condition></Control>
+    <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+    <Control Id="Heading" Type="Text" X="18" Y="7" Width="290" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Choose your options"/>
+    <Control Id="Subheading" Type="Text" X="18" Y="23" Width="295" Height="16" Transparent="yes" NoPrefix="yes" Text="Setup remembers these for future updates."/>
+    <Control Id="HeadLine" Type="Line" X="0" Y="44" Width="370" Height="1"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="ReadyPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Install" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Install" Default="yes"><Condition Action="hide">NOT (NOT (InstallChoice="everyone"))</Condition><Condition Action="show">NOT (InstallChoice="everyone")</Condition>
+     <Publish Property="ALLUSERS" Value="{}">InstallChoice="personal"</Publish>
+     <Publish Property="ALLUSERS" Value="1">InstallChoice="everyone"</Publish>
+     <Publish Property="MSIINSTALLPERUSER" Value="1">InstallChoice="personal"</Publish>
+     <Publish Property="MSIINSTALLPERUSER" Value="{}">InstallChoice="everyone"</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="InstallShield" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Install" Default="yes" ElevationShield="yes"><Condition Action="hide">NOT (InstallChoice="everyone")</Condition><Condition Action="show">InstallChoice="everyone"</Condition>
+     <Publish Property="ALLUSERS" Value="{}">InstallChoice="personal"</Publish>
+     <Publish Property="ALLUSERS" Value="1">InstallChoice="everyone"</Publish>
+     <Publish Property="MSIINSTALLPERUSER" Value="1">InstallChoice="personal"</Publish>
+     <Publish Property="MSIINSTALLPERUSER" Value="{}">InstallChoice="everyone"</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="Back" Type="PushButton" X="164" Y="243" Width="60" Height="18" Text="&amp;Back">
+     <Publish Event="NewDialog" Value="OptionsPage">1</Publish>
+    </Control>
+    <Control Id="WhoTitle" Type="Text" X="24" Y="62" Width="110" Height="14" NoPrefix="yes" Text="{\Setup_Bold}Installing for"/>
+    <Control Id="WhoMe" Type="Text" X="138" Y="62" Width="208" Height="14" NoPrefix="yes" Text="Only me"><Condition Action="hide">NOT (InstallChoice="personal")</Condition><Condition Action="show">InstallChoice="personal"</Condition></Control>
+    <Control Id="WhoAll" Type="Text" X="138" Y="62" Width="208" Height="14" NoPrefix="yes" Text="Everyone on this PC"><Condition Action="hide">NOT (InstallChoice="everyone")</Condition><Condition Action="show">InstallChoice="everyone"</Condition></Control>
+    <Control Id="DeskTitle" Type="Text" X="24" Y="84" Width="110" Height="14" NoPrefix="yes" Text="{\Setup_Bold}Desktop shortcut"/>
+    <Control Id="DeskYes" Type="Text" X="138" Y="84" Width="208" Height="14" NoPrefix="yes" Text="Yes"><Condition Action="hide">NOT (DESKTOPSHORTCUT="1")</Condition><Condition Action="show">DESKTOPSHORTCUT="1"</Condition></Control>
+    <Control Id="DeskNo" Type="Text" X="138" Y="84" Width="208" Height="14" NoPrefix="yes" Text="No"><Condition Action="hide">NOT (NOT DESKTOPSHORTCUT="1")</Condition><Condition Action="show">NOT DESKTOPSHORTCUT="1"</Condition></Control>
+    <Control Id="StartTitle" Type="Text" X="24" Y="106" Width="110" Height="14" NoPrefix="yes" Text="{\Setup_Bold}Start at sign-in"/>
+    <Control Id="StartYes" Type="Text" X="138" Y="106" Width="208" Height="14" NoPrefix="yes" Text="Yes"><Condition Action="hide">NOT (AUTOSTART="1")</Condition><Condition Action="show">AUTOSTART="1"</Condition></Control>
+    <Control Id="StartNo" Type="Text" X="138" Y="106" Width="208" Height="14" NoPrefix="yes" Text="No"><Condition Action="hide">NOT (NOT AUTOSTART="1")</Condition><Condition Action="show">NOT AUTOSTART="1"</Condition></Control>
+    <Control Id="Running" Type="Text" X="24" Y="190" Width="322" Height="30" NoPrefix="yes" Text="If Tahimik is running, Setup will close it. Your settings are kept."><Condition Action="hide">NOT (EXISTINGPERSONAL OR EXISTINGMACHINE)</Condition><Condition Action="show">EXISTINGPERSONAL OR EXISTINGMACHINE</Condition></Control>
+    <Control Id="Approve" Type="Text" X="24" Y="150" Width="322" Height="28" NoPrefix="yes" Text="Windows will ask for administrator approval."><Condition Action="hide">NOT (InstallChoice="everyone")</Condition><Condition Action="show">InstallChoice="everyone"</Condition></Control>
+    <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+    <Control Id="Heading" Type="Text" X="18" Y="7" Width="290" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Ready to install"/>
+    <Control Id="Subheading" Type="Text" X="18" Y="23" Width="295" Height="16" Transparent="yes" NoPrefix="yes" Text="Check your choices, then select Install."/>
+    <Control Id="HeadLine" Type="Line" X="0" Y="44" Width="370" Height="1"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="MaintainPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="RepairText" Type="Text" X="38" Y="81" Width="308" Height="26" NoPrefix="yes" Text="Restores missing or damaged files and shortcuts. Keeps your settings and voice sample."/>
+    <Control Id="RemoveText" Type="Text" X="38" Y="133" Width="308" Height="26" NoPrefix="yes" Text="Removes the app. You choose whether to keep your settings and voice sample."/>
+    <Control Id="Choice" Type="RadioButtonGroup" X="24" Y="62" Width="322" Height="90" Property="MaintainChoice">
+     <RadioButtonGroup Property="MaintainChoice">
+      <RadioButton Value="repair" X="0" Y="0" Width="320" Height="18" Text="&amp;Repair"/>
+      <RadioButton Value="remove" X="0" Y="52" Width="320" Height="18" Text="&amp;Uninstall"/>
+     </RadioButtonGroup>
+    </Control>
+    <Control Id="Next" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Next" Default="yes">
+     <Publish Event="NewDialog" Value="RepairPage">MaintainChoice="repair"</Publish>
+     <Publish Event="NewDialog" Value="RemovePage">MaintainChoice="remove"</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+    <Control Id="Heading" Type="Text" X="18" Y="7" Width="290" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Change [ProductName]"/>
+    <Control Id="Subheading" Type="Text" X="18" Y="23" Width="295" Height="16" Transparent="yes" NoPrefix="yes" Text="Repair the app or remove it from this PC."/>
+    <Control Id="HeadLine" Type="Line" X="0" Y="44" Width="370" Height="1"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="RepairPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Repair" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Repair" Default="yes"><Condition Action="hide">NOT (NOT (NOT MSIINSTALLPERUSER AND ALLUSERS))</Condition><Condition Action="show">NOT (NOT MSIINSTALLPERUSER AND ALLUSERS)</Condition>
+     <Publish Property="SetupMode" Value="repair">1</Publish>
+     <Publish Event="ReinstallMode" Value="omus">1</Publish>
+     <Publish Event="Reinstall" Value="All">1</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="RepairShield" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Repair" Default="yes" ElevationShield="yes"><Condition Action="hide">NOT (NOT MSIINSTALLPERUSER AND ALLUSERS)</Condition><Condition Action="show">NOT MSIINSTALLPERUSER AND ALLUSERS</Condition>
+     <Publish Property="SetupMode" Value="repair">1</Publish>
+     <Publish Event="ReinstallMode" Value="omus">1</Publish>
+     <Publish Event="Reinstall" Value="All">1</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="Back" Type="PushButton" X="164" Y="243" Width="60" Height="18" Text="&amp;Back">
+     <Publish Event="NewDialog" Value="MaintainPage">1</Publish>
+    </Control>
+    <Control Id="Body" Type="Text" X="24" Y="62" Width="322" Height="40" NoPrefix="yes" Text="Setup will restore the files and shortcuts for [ProductName]. If it is running, Setup will close it first."/>
+    <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+    <Control Id="Heading" Type="Text" X="18" Y="7" Width="290" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Ready to repair"/>
+    <Control Id="Subheading" Type="Text" X="18" Y="23" Width="295" Height="16" Transparent="yes" NoPrefix="yes" Text="Your settings and voice sample will be kept."/>
+    <Control Id="HeadLine" Type="Line" X="0" Y="44" Width="370" Height="1"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="RemovePage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Purge" Type="CheckBox" X="24" Y="62" Width="320" Height="17" Property="PURGEDATA" CheckBoxValue="1" Text="&amp;Also delete my settings and voice sample"/>
+    <Control Id="Uninstall" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Uninstall" Default="yes"><Condition Action="hide">NOT (NOT (NOT MSIINSTALLPERUSER AND ALLUSERS))</Condition><Condition Action="show">NOT (NOT MSIINSTALLPERUSER AND ALLUSERS)</Condition>
+     <Publish Property="SetupMode" Value="remove">1</Publish>
+     <Publish Event="Remove" Value="All">1</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="UninstallShield" Type="PushButton" X="228" Y="243" Width="60" Height="18" Text="&amp;Uninstall" Default="yes" ElevationShield="yes"><Condition Action="hide">NOT (NOT MSIINSTALLPERUSER AND ALLUSERS)</Condition><Condition Action="show">NOT MSIINSTALLPERUSER AND ALLUSERS</Condition>
+     <Publish Property="SetupMode" Value="remove">1</Publish>
+     <Publish Event="Remove" Value="All">1</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="Cancel" Cancel="yes">
+     <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+    </Control>
+    <Control Id="Back" Type="PushButton" X="164" Y="243" Width="60" Height="18" Text="&amp;Back">
+     <Publish Event="NewDialog" Value="MaintainPage">1</Publish>
+    </Control>
+    <Control Id="PurgeText" Type="Text" X="38" Y="81" Width="308" Height="42" NoPrefix="yes" Text="Leave this off if you plan to reinstall. If you delete them, Voice Lock needs a new recording. This also affects the portable version."/>
+    <Control Id="Others" Type="Text" X="24" Y="140" Width="322" Height="42" NoPrefix="yes" Text="If Tahimik is running, Setup will close it. It will also ask whether to remove the VB-CABLE driver."/>
+    <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+    <Control Id="Heading" Type="Text" X="18" Y="7" Width="290" Height="16" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Uninstall [ProductName]"/>
+    <Control Id="Subheading" Type="Text" X="18" Y="23" Width="295" Height="16" Transparent="yes" NoPrefix="yes" Text="Choose what to do with your data."/>
+    <Control Id="HeadLine" Type="Line" X="0" Y="44" Width="370" Height="1"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="FinishPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Launch" Type="CheckBox" X="138" Y="136" Width="214" Height="17" Property="LaunchNow" CheckBoxValue="1" Text="&amp;Open Tahimik now"><Condition Action="hide">SetupMode="remove"</Condition><Condition Action="show">NOT SetupMode="remove"</Condition></Control>
+    <Control Id="Finish" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="&amp;Finish" Default="yes" Cancel="yes">
+     <Publish Event="DoAction" Value="LaunchTahimik">LaunchNow="1" AND NOT SetupMode="remove"</Publish>
+     <Publish Event="EndDialog" Value="Return">1</Publish>
+    </Control>
+    <Control Id="TNew" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}[ProductName] is installed"><Condition Action="hide">NOT (SetupMode="install" AND NOT WIX_UPGRADE_DETECTED)</Condition><Condition Action="show">SetupMode="install" AND NOT WIX_UPGRADE_DETECTED</Condition></Control>
+    <Control Id="TUp" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}[ProductName] is up to date"><Condition Action="hide">NOT (SetupMode="install" AND WIX_UPGRADE_DETECTED)</Condition><Condition Action="show">SetupMode="install" AND WIX_UPGRADE_DETECTED</Condition></Control>
+    <Control Id="TRep" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}Repair complete"><Condition Action="hide">NOT (SetupMode="repair")</Condition><Condition Action="show">SetupMode="repair"</Condition></Control>
+    <Control Id="TRem" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}[ProductName] is uninstalled"><Condition Action="hide">NOT (SetupMode="remove")</Condition><Condition Action="show">SetupMode="remove"</Condition></Control>
+    <Control Id="BNew" Type="Text" X="138" Y="68" Width="214" Height="56" NoPrefix="yes" Text="Open Tahimik and follow its Guide to add the free virtual microphone that other apps will use."><Condition Action="hide">NOT (SetupMode="install" AND NOT WIX_UPGRADE_DETECTED)</Condition><Condition Action="show">SetupMode="install" AND NOT WIX_UPGRADE_DETECTED</Condition></Control>
+    <Control Id="BUp" Type="Text" X="138" Y="68" Width="214" Height="56" NoPrefix="yes" Text="Your settings and voice sample were kept."><Condition Action="hide">NOT (SetupMode="install" AND WIX_UPGRADE_DETECTED)</Condition><Condition Action="show">SetupMode="install" AND WIX_UPGRADE_DETECTED</Condition></Control>
+    <Control Id="BRep" Type="Text" X="138" Y="68" Width="214" Height="56" NoPrefix="yes" Text="Your settings and voice sample were kept. "><Condition Action="hide">NOT (SetupMode="repair")</Condition><Condition Action="show">SetupMode="repair"</Condition></Control>
+    <Control Id="BRem" Type="Text" X="138" Y="68" Width="214" Height="56" NoPrefix="yes" Text="Your settings and voice sample were kept for next time."><Condition Action="hide">NOT (SetupMode="remove" AND NOT PURGEDATA="1")</Condition><Condition Action="show">SetupMode="remove" AND NOT PURGEDATA="1"</Condition></Control>
+    <Control Id="BPurge" Type="Text" X="138" Y="68" Width="214" Height="56" NoPrefix="yes" Text="Your settings and voice sample on this Windows account were deleted."><Condition Action="hide">NOT (SetupMode="remove" AND PURGEDATA="1")</Condition><Condition Action="show">SetupMode="remove" AND PURGEDATA="1"</Condition></Control>
+    <Control Id="Art" Type="Bitmap" X="0" Y="0" Width="123" Height="234" TabSkip="yes" Text="WixUI_Bmp_Dialog"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="CancelledPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Finish" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="&amp;Close" Default="yes" Cancel="yes">
+     <Publish Event="EndDialog" Value="Exit">1</Publish>
+    </Control>
+    <Control Id="Title" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}Setup was canceled"/>
+    <Control Id="Body" Type="Text" X="138" Y="68" Width="214" Height="56" NoPrefix="yes" Text="Nothing was changed on this PC. You can run Setup again at any time."/>
+    <Control Id="Art" Type="Bitmap" X="0" Y="0" Width="123" Height="234" TabSkip="yes" Text="WixUI_Bmp_Dialog"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+   <Dialog Id="FailedPage" Width="370" Height="270" Title="[ProductName] Setup">
+    <Control Id="Finish" Type="PushButton" X="300" Y="243" Width="60" Height="18" Text="&amp;Close" Default="yes" Cancel="yes">
+     <Publish Event="EndDialog" Value="Exit">1</Publish>
+    </Control>
+    <Control Id="Title" Type="Text" X="138" Y="22" Width="218" Height="40" NoPrefix="yes" Text="{\Setup_Big}Setup could not finish"/>
+    <Control Id="Body" Type="Text" X="138" Y="68" Width="214" Height="90" NoPrefix="yes" Text="Something went wrong and your PC was left as it was. Exit Tahimik from the system tray, then run Setup again."/>
+    <Control Id="Art" Type="Bitmap" X="0" Y="0" Width="123" Height="234" TabSkip="yes" Text="WixUI_Bmp_Dialog"/>
+    <Control Id="FootLine" Type="Line" X="0" Y="234" Width="370" Height="1"/>
+   </Dialog>
+  </UI>
+  <UIRef Id="WixUI_Common"/>
+  <UIRef Id="WixUI_ErrorProgressText"/>
+ </Product>
+</Wix>

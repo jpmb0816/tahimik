@@ -1,0 +1,9 @@
+dist/
+bin/
+obj/
+models/*.onnx
+*.tmp
+*.user
+*.pfx
+.vs/
+.idea/
