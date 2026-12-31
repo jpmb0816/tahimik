@@ -32,7 +32,7 @@ public class App : Application
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] is "--process" or "--enroll" or "--verify" or "--sessions" or "--rename" or "--remove-driver" or "--shot" or "--latency") return Smoke.Run(args);
+        if (args.Length > 0 && args[0] is "--process" or "--enroll" or "--verify" or "--sessions" or "--rename" or "--uninstall" or "--shot" or "--latency") return Smoke.Run(args);
         using var mutex = new Mutex(true, @"Local\Tahimik.App", out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Tahimik.Show");
         if (!first) { show.Set(); return 0; }

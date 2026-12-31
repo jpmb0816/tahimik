@@ -11,7 +11,7 @@ namespace Tahimik;
 /// --process PROFILE[+gpu|+gpufail][+auto][+voice:X,Y,GAIN] in.wav out.wav [voice.wav]    --enroll in.wav voice.wav
 /// +auto adds automatic volume.    --latency MIC CABLE CABLEMIC PROFILE SECONDS result.txt
 /// --verify setup.exe (is it signed by VB-Audio?)
-/// --remove-driver (run by the uninstaller)
+/// --uninstall [yes|no] (run by the uninstaller)
 /// --rename NAME (names the VB-CABLE microphone, exit code 5 means an administrator is needed)
 /// --sessions result.txt (which apps use each virtual microphone)
 /// --shot PAGE THEME out.png
@@ -27,7 +27,7 @@ static class Smoke
                 case "--process": if (a[1].Contains("+gpufail")) GpuVoice.FailAfter = 40; Process(a); return 0;
                 case "--enroll": return VoiceSample.Save(ReadWave(a[1]), a[2]) ? 0 : 2;
                 case "--verify": return Driver.Signed(a[1]) ? 0 : 3;
-                case "--remove-driver": return Driver.Remove();
+                case "--uninstall": return Driver.Uninstall(a.Length > 1 ? a[1] : "ask");
                 case "--rename":
                     try { Devices.Rename(a[1]); return 0; }
                     catch (Exception e) { Log.Write("Rename: " + e.Message); return e is UnauthorizedAccessException || (uint)e.HResult == 0x80070005 ? 5 : 1; }

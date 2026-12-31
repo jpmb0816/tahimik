@@ -16,4 +16,4 @@ First release.
 - Rests when no app uses the microphone, to keep the processor cool
 - About page with the project link, updates and licenses
 - Tray menu, sign-in startup, and light and dark themes
-- Installer for one user or everyone, with repair, update and full removal that can include the driver
+- Installer for one user or everyone, with repair, update and full removal that can include the driver, settings and voice sample

@@ -92,8 +92,8 @@ The delay shown covers everything from the microphone to the virtual microphone.
 
 - **Update** — Run the newer MSI with the same scope. Settings are kept.
 - **Repair** — Run the same MSI and choose **Repair**.
-- **Uninstall** — Use Windows Settings → Apps → Installed apps. Settings and the voice sample stay for next time. To delete them too, run the MSI, choose **Uninstall** and check **Also delete my settings and voice sample**.
-- **Remove the driver** — Uninstalling Tahimik asks whether to remove VB-CABLE too. Choose **Yes**, allow the Windows prompt, click **Remove Driver** in the VB-CABLE window, then restart. Choose **No** if another app uses it. Voicemeeter has its own driver. Silent uninstalls leave the driver installed.
+- **Uninstall** — Use Windows Settings → Apps → Installed apps, or run the MSI and choose **Uninstall**. Both let you choose whether to delete your settings and Voice Lock sample too. Keep them if you plan to reinstall.
+- **Remove the driver** — Run the MSI, choose **Uninstall** and keep **Also remove the VB-CABLE driver** checked. Uninstalling from Windows Settings asks the same questions. Allow the Windows prompt, click **Remove Driver** in the VB-CABLE window, then restart. Turn it off if another app uses the driver. Voicemeeter has its own. Silent uninstalls leave the driver installed.
 
 For unattended installation use `msiexec /i Tahimik-1.0.0-x64.msi /qn`. Add `AUTOSTART=1` to start at sign-in, `DESKTOPSHORTCUT=1` for a shortcut, or `ALLUSERS=1 MSIINSTALLPERUSER=""` from an elevated prompt for all users. Removal is `msiexec /x Tahimik-1.0.0-x64.msi /qn`, with `PURGEDATA=1` to delete data.
 

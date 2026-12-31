@@ -41,23 +41,51 @@ public static class Driver
     }
 
     /// <summary>Asks during uninstall, then opens the remover that VB-CABLE installed.</summary>
-    public static int Remove()
+    public static int Remove(string choice)
     {
         var setup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VB", "CABLE", "VBCABLE_Setup_x64.exe");
-        if (!File.Exists(setup) || !Signed(setup)) return 0;
-        const System.Windows.Forms.MessageBoxOptions front = System.Windows.Forms.MessageBoxOptions.DefaultDesktopOnly;
-        var answer = System.Windows.Forms.MessageBox.Show("Also remove the VB-CABLE virtual microphone driver?\n\nChoose Yes unless another app uses it. Voicemeeter has its own driver and is not affected.\n\nAfter Yes, allow the Windows prompt, click “Remove Driver” in the VB-CABLE window, then restart your PC.",
-            "Uninstall Tahimik", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button1, front);
+        // After a removal its files stay, and its setup would only offer to install it again.
+        if (!Installed() || !File.Exists(setup) || !Signed(setup)) return 0;
+        bool remove = choice == "yes" || choice != "no" && Say("Also remove the VB-CABLE virtual microphone driver?\n\nChoose Yes unless another app uses it. Voicemeeter has its own driver and is not affected.\n\nAfter Yes, allow the Windows prompt, click “Remove Driver” in the VB-CABLE window, then restart your PC.", true);
         try
         {
-            if (answer == System.Windows.Forms.DialogResult.Yes)
+            if (remove)
             {
-                using var p = Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(setup)! }); p?.WaitForExit();
+                using (var p = Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(setup)! })) p?.WaitForExit();
+                if (!Installed()) { Say("The driver was removed. Restart your PC to finish.", false); return 0; }
             }
-            else if (Devices.CableMicrophone()?.Name.StartsWith(Devices.OwnName) == true) Devices.Rename(Devices.FirstName);
         }
         catch (Exception e) { Log.Write("Driver removal: " + e.Message); }
+        try { if (Devices.CableMicrophone()?.Name.StartsWith(Devices.OwnName) == true) Devices.Rename(Devices.FirstName); }
+        catch (Exception e) { Log.Write("Driver name: " + e.Message); }
+        if (remove) Say("The VB-CABLE driver is still installed.\n\nTo remove it later, run this file as administrator and click “Remove Driver”:\n" + setup, false);
         return 0;
+    }
+    /// <summary>Uninstalling from Windows Settings skips the Uninstall page, so the same choices are asked here.</summary>
+    public static int Uninstall(string choice)
+    {
+        Remove(choice);
+        if (choice is "yes" or "no") return 0; // the page handles the data itself
+        string[] files = ["settings.json", "settings.json.tmp", "voice.wav", "voice.wav.tmp", "log.txt"];
+        if (!files.Any(f => File.Exists(Path.Combine(Settings.Folder, f)))) return 0;
+        if (!Say("Also delete your Tahimik settings and Voice Lock sample?\n\nChoose No if you plan to install Tahimik again.", true)) return 0;
+        try
+        {
+            foreach (var f in files) File.Delete(Path.Combine(Settings.Folder, f));
+            if (!Directory.EnumerateFileSystemEntries(Settings.Folder).Any()) Directory.Delete(Settings.Folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say("Some files could not be deleted. You can delete this folder yourself:\n" + Settings.Folder, false); }
+        return 0;
+    }
+    static bool Say(string text, bool ask) => System.Windows.Forms.MessageBox.Show(text, "Uninstall Tahimik", ask ? System.Windows.Forms.MessageBoxButtons.YesNo : System.Windows.Forms.MessageBoxButtons.OK,
+        ask ? System.Windows.Forms.MessageBoxIcon.Question : System.Windows.Forms.MessageBoxIcon.Information, System.Windows.Forms.MessageBoxDefaultButton.Button1, System.Windows.Forms.MessageBoxOptions.DefaultDesktopOnly) == System.Windows.Forms.DialogResult.Yes;
+    /// <summary>Whether Windows has the VB-CABLE device. Its sound devices can stay listed until a restart.</summary>
+    public static bool Installed()
+    {
+        using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\ROOT\MEDIA"); if (root == null) return false;
+        foreach (var name in root.GetSubKeyNames())
+            using (var key = root.OpenSubKey(name)) if (key?.GetValue("HardwareID") is string[] ids && ids.Any(d => d.Contains("VBAudioVACWDM", StringComparison.OrdinalIgnoreCase))) return true;
+        return false;
     }
 
     public static bool Signed(string file)
