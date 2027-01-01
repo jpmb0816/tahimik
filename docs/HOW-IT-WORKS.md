@@ -7,6 +7,8 @@ microphone → capture → denoiser → automatic volume → color and gain → 
 
 All audio is mono, 48 kHz, in 10 ms frames. Capture, processing and each output have their own thread.
 
+For VB-Audio Virtual Cable, Tahimik duplicates the mono signal into 16-bit stereo and writes 10 ms buffers in WASAPI exclusive mode. This bypasses the shared playback mixer. If exclusive access fails, Tahimik reports the error and retries without switching to shared playback. Headphone monitoring and other outputs still use shared mode.
+
 | File | Purpose |
 |---|---|
 | `windows/Denoisers.cs` | Profiles and the noise removal engines |

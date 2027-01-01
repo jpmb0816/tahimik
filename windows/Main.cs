@@ -36,7 +36,14 @@ public partial class MainWindow : Window
         AboutText.Text = $"Version {typeof(App).Assembly.GetName().Version!.ToString(3)}";
         MaxHeight = SystemParameters.WorkArea.Height; Height = Math.Min(Height, MaxHeight - 20);
         timer.Tick += (_, _) => Tick();
-        IsVisibleChanged += (_, _) => { Clock(); ShowLink(); }; StateChanged += (_, _) => { Clock(); ShowLink(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            // Tray startup and changes while hidden skip Refresh until the window opens.
+            if (IsVisible && !demo) Refresh();
+            else Clock();
+            ShowLink();
+        };
+        StateChanged += (_, _) => { Clock(); ShowLink(); };
         busy = false;
         if (!demo) app.Refreshed += Refresh;
     }
@@ -64,6 +71,7 @@ public partial class MainWindow : Window
         Ask("Nobody can hear me", "Follow “Set up your app” above and wait for the green check. Also check that Tahimik is running in the tray and that it is not muted. Listen to myself lets you check the result.");
         Ask("I still hear singing", "Singing is a voice, so general filters may keep parts of it. Use Voice Lock with your own voice sample. Moving closer to the mic also helps a lot.");
         Ask("My voice sounds cut or robotic", "Move closer to the mic, or try Balanced or Natural. If music is much louder than your voice, some of it is lost before any filter can help.");
+        Ask("How do I keep my voice out of a screen share?", "Use VB-CABLE and turn off Listen to myself. Tahimik uses exclusive playback on VB-CABLE. Mute in Tahimik to silence its output even when another app is recording.");
         Ask("There is a delay when I listen to myself", "The total is shown in Live stats. Bluetooth headphones add more that Windows does not always report. Lite has the lowest delay and Voice Lock the highest.");
         Ask("I hear crackling or dropouts", "Choose Balanced or Lite and close heavy programs. A few dropouts right after changing a device are normal.");
         Ask("How do I remove the driver?", "Open Settings → Install or remove VB-CABLE, then click Remove Driver in its window and restart. Uninstalling Tahimik also offers to remove it.");

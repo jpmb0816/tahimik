@@ -68,7 +68,8 @@ If music is much louder than you, move closer to the microphone. No filter can f
 
 ## Everyday use
 
-- **Listen to myself** plays the result in your headphones. Speakers will cause an echo.
+- **Listen to myself** plays the result in your headphones. Leave it off while streaming because a screen share can capture that playback. To silence all Tahimik output, mute in Tahimik.
+- **VB-CABLE** uses exclusive playback to keep your voice out of shared desktop audio. If Tahimik cannot open it, select your headphones for playback in other apps and allow exclusive mode on the cable in Windows Sound settings.
 - **Send clean voice to** is the virtual microphone by default. You can pick any other output, such as a Voicemeeter input, another virtual cable or headphones. Apps can only use it as a microphone if it is a virtual device. Tahimik does not rest while another output is chosen.
 - **Live stats** shows the total delay, noise reduction, processor use, dropouts and a graph. Turn it off to save a little processor time.
 - **Voice color and gain** works like the Color Panel and Fader Gain in Voicemeeter. Drag the dot left for a warmer voice, right for a clearer one, up for brightness, and near the top for echo. The fader goes from -60 to +12 dB, with a limiter against harsh clipping. If you also use Voicemeeter, keep its color and gain neutral.

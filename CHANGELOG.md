@@ -2,7 +2,12 @@
 
 ## 1.0.0
 
-First release.
+Fixes in the updated 1.0.0 build
+
+- VB-CABLE now uses exclusive playback to keep the microphone out of Windows shared audio capture during screen sharing.
+- Opening Tahimik from the tray now shows the current power switch, profile and audio devices without a false driver installation prompt.
+
+First release features
 
 - Five profiles: Lite, Natural, Balanced, Loud music and Voice Lock
 - Works as a microphone in other apps through VB-CABLE, with guided driver setup

@@ -15,7 +15,7 @@ public static class Devices
     static readonly (string Match, string Mic)[] cables =
         [("CABLE Input", VbCable), ("CABLE In ", VbCable), ("VB-Audio Cable", ""), ("VB-Audio Virtual Cable", ""), ("Steam Streaming Microphone", "Microphone (Steam Streaming Microphone)"), ("Virtual Audio Cable", "")];
     // The driver name stays the same when its microphone is renamed.
-    const string VbCable = "VB-Audio Virtual Cable";
+    internal const string VbCable = "VB-Audio Virtual Cable";
     static readonly string[] virtualMics = ["CABLE Output", "VB-Audio", "Voicemeeter", "Steam Streaming Microphone", "Virtual Audio Cable"];
 
     static List<Device> List(DataFlow flow)
@@ -191,9 +191,9 @@ public sealed class Engine : IDisposable
             if (engine.carried != null) { denoiser = engine.carried; engine.carried = null; }
             try
             {
-                var client = Open(microphone, 1, out var ready);
                 if (cableId != null) cable = new Output(cableId);
                 if (speakerId != null) speaker = new Output(speakerId);
+                var client = Open(microphone, 1, out var ready, out _);
                 Run("Tahimik capture", () => Capture(client, ready));
                 Run("Tahimik process", Process);
                 if (cable != null) Run("Tahimik cable", () => cable.Play(stop.Token, () => 1));
@@ -313,14 +313,29 @@ public sealed class Engine : IDisposable
     }
     IDenoiser? carried;
 
-    static AudioClient Open(string id, int channels, out AutoResetEvent ready)
+    static AudioClient Open(string id, int channels, out AutoResetEvent ready, out bool exclusive)
     {
         using var e = new MMDeviceEnumerator(); using var device = e.GetDevice(id);
         var client = device.AudioClient; ready = new(false);
         try
         {
             const AudioClientStreamFlags convert = (AudioClientStreamFlags)(0x80000000 | 0x08000000);
-            client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.EventCallback | convert, 1_000_000, 0,
+            // Shared playback can be included in a screen share even with the chat mic muted.
+            exclusive = channels == 2 && device.FriendlyName.Contains(Devices.VbCable, StringComparison.OrdinalIgnoreCase);
+            if (exclusive)
+            {
+                const long period = 100_000; // 10 ms, two alternating buffers
+                try
+                {
+                    client.Initialize(AudioClientShareMode.Exclusive, AudioClientStreamFlags.EventCallback,
+                        period, period, new WaveFormatExtensible(Rate, 16, 2), Guid.Empty);
+                }
+                catch (COMException ex)
+                {
+                    throw new InvalidOperationException("Cannot isolate VB-CABLE. Close other playback apps using the cable and allow exclusive mode in Windows.", ex);
+                }
+            }
+            else client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.EventCallback | convert, 1_000_000, 0,
                 WaveFormat.CreateIeeeFloatWaveFormat(Rate, channels), Guid.Empty);
             client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle());
             return client;
@@ -340,13 +355,14 @@ public sealed class Engine : IDisposable
         volatile int padding; long underruns;
         public long Underruns => Interlocked.Read(ref underruns);
         public double Milliseconds => (Queue.Count + padding) / 48.0 + latency;
-        public Output(string id) { client = Open(id, 2, out ready); latency = client.StreamLatency / 10_000.0; }
+        readonly bool exclusive;
+        public Output(string id) { client = Open(id, 2, out ready, out exclusive); latency = client.StreamLatency / 10_000.0; }
 
         public unsafe void Play(CancellationToken stop, Func<float> volume)
         {
             var render = client.AudioRenderClient; int size = client.BufferSize;
             // Keep the device buffer at two periods. A full one would add 100 ms of delay.
-            int keep = Math.Min(size, (int)(client.DefaultDevicePeriod * 2 * Rate / 10_000_000));
+            int keep = exclusive ? size : Math.Min(size, (int)(client.DefaultDevicePeriod * 2 * Rate / 10_000_000));
             double position = 0, step = 1; float a = 0, b = 0; var one = new float[1];
             int lowest = int.MaxValue, seen = 0; bool playing = false;
             render.GetBuffer(keep); render.ReleaseBuffer(keep, AudioClientBufferFlags.Silent);
@@ -354,9 +370,9 @@ public sealed class Engine : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 if (!ready.WaitOne(500)) { _ = client.CurrentPadding; continue; }
-                int pad = client.CurrentPadding, n = keep - pad;
+                int pad = exclusive ? 0 : client.CurrentPadding, n = keep - pad;
                 if (n <= 0) continue;
-                float gain = volume(); var p = (float*)render.GetBuffer(n); bool dry = false;
+                float gain = volume(); var buffer = render.GetBuffer(n); bool dry = false;
                 for (int i = 0; i < n; i++)
                 {
                     position += step;
@@ -366,7 +382,12 @@ public sealed class Engine : IDisposable
                         if (Queue.Read(one) == 1) { b = one[0]; playing = true; } else { b *= .98f; dry = true; }
                     }
                     float v = (float)(a + (b - a) * position) * gain;
-                    *p++ = v; *p++ = v;
+                    if (exclusive)
+                    {
+                        short sample = (short)Math.Clamp(v * 32768f, short.MinValue, short.MaxValue);
+                        ((short*)buffer)[2 * i] = ((short*)buffer)[2 * i + 1] = sample;
+                    }
+                    else ((float*)buffer)[2 * i] = ((float*)buffer)[2 * i + 1] = v;
                 }
                 render.ReleaseBuffer(n, AudioClientBufferFlags.None);
                 padding = pad + n;
